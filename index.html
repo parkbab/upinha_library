@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>도서관 좌석 자동퇴실 시뮬레이터 (다수 학생 버전)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f5f7fb;
+    }
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .time-display {
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    /* 카드/텍스트 전체 크기 살짝 축소 */
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      margin-bottom: 16px;
+      font-size: 20px;
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 26px;
+    }
+    button {
+      margin: 4px 6px 4px 0;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      background: #ffffff;
+      cursor: pointer;
+      font-size: 18px;
+    }
+    button.primary {
+      background: #007bff;
+      color: #ffffff;
+      border-color: #007bff;
+    }
+    button.secondary {
+      background: #6c757d;
+      color: #ffffff;
+      border-color: #6c757d;
+    }
+    button.danger {
+      background: #dc3545;
+      color: #ffffff;
+      border-color: #dc3545;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 18px;
+    }
+    .status-using {
+      background: #e1f3ff;
+      color: #0366d6;
+    }
+    .status-out {
+      background: #fff4e5;
+      color: #d46b08;
+    }
+    .status-released {
+      background: #e6ffed;
+      color: #1a7f37;
+    }
+    .label {
+      color: #555;
+      font-size: 18px;
+      margin-bottom: 6px;
+    }
+    input[type="number"] {
+      width: 90px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 18px;
+    }
+    #selectView {
+      max-width: 960px;
+      margin: 0 auto 16px auto;
+    }
+    .seat-image-wrapper { text-align: center; }
+
+    /* 👉 좌석 이미지 70%로 축소 */
+    .seat-image-wrapper img {
+      max-width: 70%;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+    }
+
+    .center-buttons {
+      text-align: center;
+      margin-top: 16px;
+    }
+    .icon-toggle-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 20px;
+      padding: 0 4px;
+      vertical-align: middle;
+    }
+
+    .mileage-panel {
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid #dde3f0;
+      font-size: 16px;
+    }
+    .mileage-panel p { margin: 3px 0; }
+    .mileage-panel ul {
+      margin: 4px 0 0 22px;
+      padding: 0;
+      font-size: 14px;
+    }
+
+    /* 레이아웃: 좌우 1:1 + 가운데 여백 넓게 */
+    .layout {
+      display: flex;
+      justify-content: space-between;
+      gap: 48px; /* 가운데 공간 크게 */
+      align-items: flex-start;
+    }
+    .students-column,
+    .librarian-column {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* 모바일 모드일 때: 위아래로 쌓기 */
+    .layout.mobile-layout {
+      flex-direction: column;
+      gap: 24px;
+    }
+    .layout.mobile-layout .students-column,
+    .layout.mobile-layout .librarian-column {
+      flex: none;
+      width: 100%;
+    }
+
+    /* 학생 카드 내부 박스 (도서관 앱 스타일) */
+    .reservation-box {
+      margin-top: 8px;
+      border-radius: 12px;
+      border: 1px solid #e1e4ec;
+      background: #fafbff;
+      padding: 14px 18px;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 6px 0;
+    }
+    .info-label {
+      color: #777;
+      font-size: 18px;
+    }
+    .info-value {
+      text-align: right;
+      font-size: 20px;
+      color: #000000; /* 기본 검정 */
+    }
+    .info-value span,
+    .info-value strong {
+      vertical-align: middle;
+    }
+    .info-value-time {
+      color: #000000; /* 예약시간도 기본 검정 */
+    }
+    .student-buttons {
+      margin-top: 16px;
+      text-align: right;
+    }
+
+    /* 튜토리얼 팝업 */
+    .tutorial-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+    }
+    .tutorial-modal {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px 24px;
+      max-width: 480px;
+      max-height: 80vh;
+      overflow-y: auto;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      text-align: left;
+      font-size: 18px;
+    }
+    .tutorial-modal h2 {
+      margin-top: 0;
+      font-size: 22px;
+    }
+    .tutorial-modal ul {
+      padding-left: 20px;
+      margin: 8px 0 0 0;
+    }
+    .tutorial-modal li {
+      margin-bottom: 6px;
+    }
+    .tutorial-modal .btn-row {
+      margin-top: 16px;
+      text-align: right;
+    }
+
+    /* 👉 튜토리얼: 좌우 펼쳐진 책 레이아웃 */
+    .tutorial-content {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+    }
+    .tutorial-image {
+      flex: 1;
+      min-width: 0;
+    }
+    .tutorial-image img {
+      width: 100%;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+    .tutorial-text {
+      flex: 1.2;
+      min-width: 0;
+    }
+    .tutorial-slide {
+      margin-top: 8px;
+    }
+    .tutorial-modal h3 {
+      margin: 8px 0;
+      font-size: 20px;
+    }
+
+    /* 👉 슬라이드 인디케이터 */
+    .indicator-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin: 0 4px;
+      border-radius: 50%;
+      background-color: #d0d0d0;
+      transition: background-color 0.2s;
+    }
+    .indicator-dot.active {
+      background-color: #007bff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 👉 슬라이드 + 좌우 펼침 구조 튜토리얼 팝업 -->
+  <div id="tutorialOverlay" class="tutorial-overlay">
+    <div class="tutorial-modal">
+      <h2 id="tutorialTitle">이용 안내 (1 / 3)</h2>
+
+      <!-- 1번 슬라이드: 기본 규정 -->
+      <div class="tutorial-slide" data-slide="0">
+        <div class="tutorial-content">
+          <div class="tutorial-image">
+            <!-- 나중에 실제 캡처 이미지로 교체 (예: 기본 안내 화면) -->
+            <img src="topbar_basic.png" alt="기본 이용 규정 예시 화면">
+          </div>
+          <div class="tutorial-text">
+            <h3>기본 이용 규정</h3>
+            <ul>
+              <li><strong>하루 총 외출 가능시간은 90분</strong>입니다.</li>
+              <li>입실 후 <strong>10분 미만</strong> 이용하고 바로 퇴실하면 짧은 이용으로 간주됩니다.</li>
+              <li>외출 누적 시간이 90분을 넘으면 <strong>자동퇴실</strong> 처리되며 패널티가 부여됩니다.</li>
+              <li>자동퇴실이 여러 번 발생하면 이용 제한 일수가 증가합니다.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2번 슬라이드: 페이지 상단부 안내 -->
+      <div class="tutorial-slide" data-slide="1" style="display:none;">
+        <div class="tutorial-content">
+          <div class="tutorial-image">
+            <!-- 상단부 UI 캡처 이미지 자리 -->
+            <img src="topbar_sigan.png" alt="상단부 화면 예시">
+          </div>
+          <div class="tutorial-text">
+            <h3>페이지 상단부</h3>
+            <ul>
+              <li>좌석 예약이 확정 된 시각은 기본 오전 9시로 고정됩니다.</li>
+              <li>상단부의 <strong>"발표자를 위한 시간 조절"</strong> 탭에서 빨리감기를 실행할 수 있습니다.</li>
+              <li>사용하시는 전자기기에 따라 PC(패드, 노트북, PC 등), 모바일 모드로 변환할 수 있습니다.</li>
+              <li>모드 변환 옆의 <strong>튜토리얼</strong>을 통해 이 튜토리얼을 다시 볼 수 있습니다.</li>
+              <li>자동 퇴실 기준은 기본 90분으로 제공되며, 유지를 권장드립니다.</li>
+              <li>마일리지는 원하는 숫자로 변경하여 적용할 수 있으며, 변경 즉시 반영됩니다.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3번 슬라이드: 페이지 중·하단부 안내 -->
+      <div class="tutorial-slide" data-slide="2" style="display:none;">
+        <div class="tutorial-content">
+          <div class="tutorial-image">
+            <!-- 학생/지킴이 화면 캡처 이미지 자리 -->
+            <img src="topbar_haksaeng.png" alt="학생/지킴이 화면 예시">
+          </div>
+          <div class="tutorial-text">
+            <h3>페이지 중·하단부</h3>
+            <ul>
+              <li>학생 부분은 학생 개개인의 기기에서 보이는 화면입니다.<br>
+                  예) 학생 1의 내용 = 학생 1의 기기만</li>
+              <li>지킴이 화면은 화면에 보이는 그대로입니다.</li>
+              <li>다양한 상황을 보여주기 위해 항상 예시학생(266번)을 제외하고 2~3명의 학생이 미리 생성됩니다.</li>
+              <li>생성 당시 학생들의 상태는 자동 퇴실 후 이용불가, 이용 중, 비어 있음 3가지로 구분됩니다.</li>
+              <li>예약시간 탭 옆의 토글을 누르면 공부시간과 마일리지의 등급, 기준 등이 설명되어 있습니다.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 인디케이터 -->
+      <div id="tutorialIndicator" style="text-align:center; margin-top:12px;">
+        <span class="indicator-dot active"></span>
+        <span class="indicator-dot"></span>
+        <span class="indicator-dot"></span>
+      </div>
+
+      <!-- 네비게이션 버튼 -->
+      <div class="btn-row">
+        <button id="tutorialPrevBtn" class="secondary" onclick="prevTutorial()" disabled>이전</button>
+        <button id="tutorialNextBtn" class="primary" onclick="nextTutorial()">다음</button>
+        <button class="secondary" onclick="hideTutorial()">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 상단 시간/설정 바 -->
+  <div class="top-bar" id="topBar" style="display:none;">
+    <div class="time-display">
+      현재 시각(시뮬레이션): <span id="simTimeText"></span>
+    </div>
+    <div>
+      자동퇴실 기준(퇴장 후)
+      <input type="number" id="autoMinutesInput" value="90" min="10" step="5"/>분
+      &nbsp;&nbsp;|&nbsp;&nbsp;
+      (266번) 마일리지
+      <input type="number" id="mileageInput" value="876" min="0" step="10"/>점
+      <button onclick="applyMileage()">적용</button>
+    </div>
+  </div>
+
+  <!-- 1단계: 좌석 선택 화면 -->
+  <div id="selectView">
+    <div class="card">
+      <h2>제1열람실 좌석 선택 (예시 화면)</h2>
+      <p class="label">
+        이 화면은 실제 도서관 앱의 화면 예시입니다.<br>
+        좌석 <strong>266번</strong>을 선택하여 시연합니다.
+      </p>
+      <div class="seat-image-wrapper">
+        <!-- 같은 폴더에 '좌석 시작 파일.jpg' 두기 -->
+        <img src="좌석%20시작%20파일.jpg" alt="도서관 좌석 배치 예시" />
+      </div>
+      <div class="center-buttons">
+        <button class="primary" onclick="openReserveConfirm()">
+          266번 좌석 선택
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2단계: 다수 학생 시뮬레이터 -->
+  <div id="simView" style="display:none;">
+    <div class="card">
+      <div class="label">발표자를 위한 시간 조절</div>
+      <button onclick="addMinutes(1)">+1분</button>
+      <button onclick="addMinutes(5)">+5분</button>
+      <button onclick="addMinutes(30)">+30분</button>
+      <button onclick="addMinutes(90)">+90분</button>
+      <button onclick="resetSimulation()">리셋</button>
+
+      <!-- 화면 모드 전환 버튼 + 튜토리얼 버튼 -->
+      <div style="margin-top: 10px; display:flex; align-items:center; gap:12px;">
+        <span class="label">화면 모드</span>
+        <button id="layoutToggleBtn" onclick="toggleLayoutMode()">
+          모드: 노트북
+        </button>
+        <button onclick="showTutorial()">튜토리얼</button>
+      </div>
+    </div>
+
+    <div class="layout" id="mainLayout">
+      <!-- 왼쪽: 학생들 -->
+      <div class="students-column" id="studentsColumn">
+        <!-- JS에서 학생 카드 렌더링 -->
+      </div>
+
+      <!-- 오른쪽: 도서관 지킴이 -->
+      <div class="librarian-column" id="librarianColumn">
+        <!-- JS에서 학생별 관리 카드 렌더링 -->
+      </div>
+    </div>
+  </div>
+
+<script>
+  // ====== 상수 / 공통 ======
+  const BASE_DURATION_MIN   = 180;   // 기본 이용시간 3시간
+  const EXTRA_PER_TIER_MIN  = 30;    // 등급당 +30분
+  const SEAT_MIN = 260;
+  const SEAT_MAX = 300;
+  const DAILY_OUT_LIMIT = 90;        // 하루 외출 가능시간(분)
+  const MIN_USE_MINUTES = 10;        // 최소 이용시간 10분
+
+  const TIER_DEFS = [
+    { name: "BRONZE",   min: 0,   max: 299,  level: 0 },
+    { name: "SILVER",   min: 300, max: 599,  level: 1 },
+    { name: "GOLD",     min: 600, max: 899,  level: 2 },
+    { name: "PLATINUM", min: 900, max: 1199, level: 3 },
+    { name: "VIP",      min: 1200,max: Infinity, level: 4 }
+  ];
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  // ====== 전역 상태 ======
+  let simTime = new Date(2025, 0, 1, 9, 0, 0); // 09:00 기준
+  let students = [];
+  let nextStudentId = 1;
+  let usedSeats = new Set(); // 사용 중인 좌석 번호
+  let isMobileLayout = false; // 레이아웃 모드 상태
+
+  function getTierInfo(points) {
+    for (const t of TIER_DEFS) {
+      if (points >= t.min && points <= t.max) return t;
+    }
+    return TIER_DEFS[TIER_DEFS.length - 1];
+  }
+
+  function recalcMileageForStudent(stu) {
+    const tier = getTierInfo(stu.mileagePoints);
+    stu.tierName = tier.name;
+    stu.tierLevel = tier.level;
+    stu.extraMinutes = tier.level * EXTRA_PER_TIER_MIN;
+    stu.allowedMinutes = BASE_DURATION_MIN + stu.extraMinutes;
+  }
+
+  function formatTime(date) {
+    if (!date) return "-";
+    const h = String(date.getHours()).padStart(2, "0");
+    const m = String(date.getMinutes()).padStart(2, "0");
+    return `${h}:${m}`;
+  }
+
+  function formatDate(date) {
+    if (!date) return "-";
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).toString().padStart(2, "0");
+    const d = String(date.getDate()).toString().padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  // ====== 좌석 번호 중복 방지 ======
+  function getUnusedSeatNumber() {
+    const candidates = [];
+    for (let n = SEAT_MIN; n <= SEAT_MAX; n++) {
+      if (!usedSeats.has(n)) candidates.push(n);
+    }
+    if (candidates.length === 0) return null;
+    const idx = randInt(0, candidates.length - 1);
+    return candidates[idx];
+  }
+
+  // ====== 패널티 관련 ======
+  function registerAutoCheckout(stu) {
+    stu.autoCheckoutCount = (stu.autoCheckoutCount || 0) + 1;
+    let banDays;
+    if (stu.autoCheckoutCount === 1) banDays = 1;
+    else banDays = stu.autoCheckoutCount * 2 + 1;
+    stu.banUntil = new Date(simTime.getTime() + banDays * 24 * 60 * 60 * 1000);
+  }
+
+  function isBanned(stu) {
+    return stu.banUntil && simTime < stu.banUntil;
+  }
+
+  // ====== 튜토리얼 표시/닫기 + 슬라이드 제어 ======
+  let currentTutorialIndex = 0;
+  const TUTORIAL_TOTAL_SLIDES = 3;
+
+  function showTutorialSlide(index) {
+    const slides = document.querySelectorAll(".tutorial-slide");
+    const titleEl = document.getElementById("tutorialTitle");
+    const prevBtn = document.getElementById("tutorialPrevBtn");
+    const nextBtn = document.getElementById("tutorialNextBtn");
+
+    if (!slides.length) return;
+
+    // 인덱스 보정
+    if (index < 0) index = 0;
+    if (index >= TUTORIAL_TOTAL_SLIDES) index = TUTORIAL_TOTAL_SLIDES - 1;
+    currentTutorialIndex = index;
+
+    // 슬라이드 보여주기/숨기기
+    slides.forEach((slide, i) => {
+      slide.style.display = (i === currentTutorialIndex) ? "block" : "none";
+    });
+
+    // 제목: "이용 안내 (x / 3)"
+    if (titleEl) {
+      titleEl.textContent = `이용 안내 (${currentTutorialIndex + 1} / ${TUTORIAL_TOTAL_SLIDES})`;
+    }
+
+    // 이전/다음 버튼 상태
+    if (prevBtn) {
+      prevBtn.disabled = (currentTutorialIndex === 0);
+    }
+    if (nextBtn) {
+      nextBtn.textContent =
+        currentTutorialIndex === TUTORIAL_TOTAL_SLIDES - 1 ? "완료" : "다음";
+    }
+
+    // 인디케이터 업데이트
+    const dots = document.querySelectorAll(".indicator-dot");
+    dots.forEach((dot, i) => {
+      if (i === currentTutorialIndex) dot.classList.add("active");
+      else dot.classList.remove("active");
+    });
+  }
+
+  function showTutorial() {
+    const overlay = document.getElementById("tutorialOverlay");
+    if (overlay) {
+      overlay.style.display = "flex";
+      showTutorialSlide(0); // 항상 1페이지부터 시작
+    }
+  }
+
+  function hideTutorial() {
+    const overlay = document.getElementById("tutorialOverlay");
+    if (overlay) overlay.style.display = "none";
+  }
+
+  function nextTutorial() {
+    if (currentTutorialIndex === TUTORIAL_TOTAL_SLIDES - 1) {
+      // 마지막 → 완료 = 닫기
+      hideTutorial();
+    } else {
+      showTutorialSlide(currentTutorialIndex + 1);
+    }
+  }
+
+  function prevTutorial() {
+    showTutorialSlide(currentTutorialIndex - 1);
+  }
+
+  // ====== 학생 생성 ======
+  function baseStudentFields(extra = {}) {
+    return Object.assign({
+      totalOutMinutes: 0,     // 하루 누적 외출시간
+      lastGateOutTime: null,  // 마지막 퇴실(게이트 나간) 시각
+    }, extra);
+  }
+
+  // (중복 정의 있었지만 그대로 두었음. 원하면 나중에 한 개로 줄여도 됨)
+  function baseStudentFields(extra = {}) {
+    return Object.assign({
+      totalOutMinutes: 0,     // 하루 누적 외출시간
+      lastGateOutTime: null,  // 마지막 퇴실(게이트 나간) 시각
+    }, extra);
+  }
+
+  function createMainStudent() {
+    const mileageInput = document.getElementById("mileageInput");
+    const mp = parseInt(mileageInput.value, 10) || 0;
+
+    const mainSeat = 266;
+    usedSeats.add(mainSeat);
+
+    const stu = baseStudentFields({
+      id: nextStudentId++,
+      isMain: true,
+      seatNumber: mainSeat,
+      mileagePoints: mp,
+      autoCheckoutCount: 0,
+      banUntil: null,
+      inside: true,
+      checkInTime: new Date(simTime.getTime()),
+      reservationEndTime: null,
+      checkOutTime: null,
+      seatStatus: "using",
+      manualReleased: false,
+      autoReleased: false
+    });
+    recalcMileageForStudent(stu);
+    stu.reservationEndTime = new Date(stu.checkInTime.getTime() + stu.allowedMinutes * 60000);
+    students.push(stu);
+  }
+
+  function createRandomStudent(preExisting = false) {
+    const seat = getUnusedSeatNumber();
+    if (seat === null) {
+      alert("더 이상 생성할 수 있는 좌석 번호가 없습니다.");
+      return;
+    }
+    usedSeats.add(seat);
+
+    const mileage = randInt(200, 1500);
+
+    const stu = baseStudentFields({
+      id: nextStudentId++,
+      isMain: false,
+      seatNumber: seat,
+      mileagePoints: mileage,
+      autoCheckoutCount: 0,
+      banUntil: null,
+      inside: false,
+      checkInTime: null,
+      reservationEndTime: null,
+      checkOutTime: null,
+      seatStatus: "empty",
+      manualReleased: false,
+      autoReleased: false
+    });
+    recalcMileageForStudent(stu);
+
+    // 약 절반은 이미 자동퇴실 + 이용 제한 상태
+    const makeReleased = Math.random() < 0.5;
+
+    if (makeReleased) {
+      const autoCount = randInt(1, 3);
+      stu.autoCheckoutCount = autoCount;
+      let banDays = autoCount === 1 ? 1 : autoCount * 2 + 1;
+      stu.banUntil = new Date(simTime.getTime() + banDays * 24 * 60 * 60 * 1000);
+      stu.autoReleased = true;
+      stu.seatStatus = "released";
+      stu.inside = false;
+      stu.checkInTime = null;
+      stu.reservationEndTime = null;
+      stu.checkOutTime = null;
+    } else {
+      stu.autoCheckoutCount = 0;
+      stu.banUntil = null;
+      stu.autoReleased = false;
+      stu.manualReleased = false;
+
+      if (preExisting) {
+        // 초기 생성 학생: 7~8시 사이에 70% 확률로 이미 이용 중
+        if (Math.random() < 0.7) {
+          const hour = randInt(7, 8);
+          const minute = randInt(0, 59);
+          const dt = new Date(simTime.getTime());
+          dt.setHours(hour);
+          dt.setMinutes(minute);
+          dt.setSeconds(0);
+          stu.inside = true;
+          stu.checkInTime = dt;
+          stu.reservationEndTime = new Date(dt.getTime() + stu.allowedMinutes * 60000);
+          stu.seatStatus = "using";
+        } else {
+          stu.inside = false;
+          stu.checkInTime = null;
+          stu.reservationEndTime = null;
+          stu.seatStatus = "empty";
+        }
+      } else {
+        // +버튼으로 추가된 학생: 현재 시각 기준 입실 상태
+        stu.inside = true;
+        stu.checkInTime = new Date(simTime.getTime());
+        stu.reservationEndTime = new Date(stu.checkInTime.getTime() + stu.allowedMinutes * 60000);
+        stu.seatStatus = "using";
+      }
+    }
+
+    students.push(stu);
+  }
+
+  function initializeStudents() {
+    students = [];
+    nextStudentId = 1;
+    usedSeats = new Set();
+
+    const preCount = randInt(2, 3);
+    for (let i = 0; i < preCount; i++) {
+      createRandomStudent(true);
+    }
+
+    createMainStudent();
+
+    renderAll();
+    recalcAllStates();
+  }
+
+  // ====== UI 렌더링 ======
+  function renderAll() {
+    const studentsCol = document.getElementById("studentsColumn");
+    const libCol = document.getElementById("librarianColumn");
+    if (!studentsCol || !libCol) return;
+
+    // 학생 카드
+    let sHtml = "";
+    students.forEach((stu, index) => {
+      sHtml += `
+        <div class="card" id="student-card-${stu.id}">
+          <h2>${stu.isMain ? "학생 (예시 본인)" : "학생 " + (index + 1)}</h2>
+
+          <div class="reservation-box">
+            <div class="info-row">
+              <div class="info-label">좌석 번호</div>
+              <div class="info-value"><strong>${stu.seatNumber}</strong></div>
+            </div>
+            <div class="info-row">
+              <div class="info-label">좌석 상태</div>
+              <div class="info-value">
+                <span id="studentStatusBadge-${stu.id}" class="badge"></span>
+              </div>
+            </div>
+            <div class="info-row">
+              <div class="info-label">예약 시간</div>
+              <div class="info-value info-value-time">
+                <span id="reservationTimeText-${stu.id}">-</span>
+                <button class="icon-toggle-btn" onclick="toggleMileagePanel(${stu.id})" title="마일리지 정보 펼치기">
+                  ▾
+                </button>
+              </div>
+            </div>
+
+            <div id="mileagePanel-${stu.id}" class="mileage-panel" style="display:none;">
+              <p class="label">이용시간 계산</p>
+              <p id="timeCalcText-${stu.id}">-</p>
+              <p id="mileageInfoText-${stu.id}">-</p>
+              <p class="label" style="margin-top:6px;">마일리지 등급 기준</p>
+              <ul>
+                <li>BRONZE : 0 ~ 299점 (3시간)</li>
+                <li>SILVER : 300 ~ 599점 (3시간 30분)</li>
+                <li>GOLD : 600 ~ 899점 (4시간)</li>
+                <li>PLATINUM : 900 ~ 1199점 (4시간 30분)</li>
+                <li>VIP : 1200점 이상 (5시간)</li>
+              </ul>
+            </div>
+
+            <div class="info-row">
+              <div class="info-label">남은 이용시간</div>
+              <div class="info-value">
+                <span id="remainingTimeText-${stu.id}">-</span>
+              </div>
+            </div>
+            <div class="info-row">
+              <div class="info-label">오늘 누적 외출시간</div>
+              <div class="info-value">
+                <span id="outTimeText-${stu.id}">-</span>
+              </div>
+            </div>
+            <div class="info-row">
+              <div class="info-label">퇴실 시간</div>
+              <div class="info-value info-value-time">
+                <span id="checkOutTimeText-${stu.id}">-</span>
+              </div>
+            </div>
+            <div class="info-row">
+              <div class="info-label">퇴장 후 경과</div>
+              <div class="info-value">
+                <span id="elapsedAfterOutText-${stu.id}">-</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="student-buttons">
+            <button class="primary" onclick="gateIn(${stu.id})">입실</button>
+            <button class="secondary" onclick="gateOut(${stu.id})">퇴실</button>
+          </div>
+        </div>
+      `;
+    });
+
+    // 학생 추가 카드
+    sHtml += `
+      <div class="card">
+        <h2>+ 학생 추가</h2>
+        <p class="label">추가 예시 학생을 생성하여, 다양한 좌석/마일리지/패널티 상태를 동시에 보여줄 수 있습니다.</p>
+        <button class="primary" onclick="addRandomStudentAndRender()">학생 추가</button>
+      </div>
+    `;
+    studentsCol.innerHTML = sHtml;
+
+    // 지킴이 카드 (버튼 제거, 모니터링 전용)
+    let lHtml = "";
+    students.forEach((stu) => {
+      lHtml += `
+        <div class="card" id="lib-card-${stu.id}">
+          <h2>좌석 ${stu.seatNumber} 관리</h2>
+          <p>학생 ID: ${stu.id}${stu.isMain ? " (266번 예시 학생)" : ""}</p>
+          <p>좌석 상태: <span id="helperStatusBadge-${stu.id}" class="badge"></span></p>
+          <p>오늘 외출 누적: <span id="outTimeHelperText-${stu.id}">-</span></p>
+          <p>자동퇴실까지: <span id="untilAutoText-${stu.id}">-</span></p>
+          <p>자동퇴실 횟수: <span id="autoCountText-${stu.id}">0회</span></p>
+          <p>이용 제한: <span id="banInfoText-${stu.id}">없음</span></p>
+        </div>
+      `;
+    });
+    libCol.innerHTML = lHtml;
+  }
+
+  function toggleMileagePanel(id) {
+    const panel = document.getElementById(`mileagePanel-${id}`);
+    if (!panel) return;
+    panel.style.display =
+      (panel.style.display === "none" || panel.style.display === "")
+        ? "block" : "none";
+  }
+
+  // ====== 상태 계산 ======
+  function recalcAllStates() {
+    const autoM  = parseInt(document.getElementById("autoMinutesInput").value, 10);
+
+    students.forEach(stu => {
+      let untilAuto = "-";
+      let elapsedAfterOut = "-";
+      let remaining = "-";
+      let remainingMinutesNumeric = null;
+
+      if (stu.totalOutMinutes == null) stu.totalOutMinutes = 0;
+
+      // 자동퇴실 처리 (퇴장 후 경과 기반)
+      if (!stu.inside && stu.checkOutTime && !stu.manualReleased && !stu.autoReleased) {
+        const diffMin = (simTime - stu.checkOutTime) / 60000;
+
+        if (diffMin >= autoM) {
+          stu.autoReleased = true;
+          registerAutoCheckout(stu);
+          stu.seatStatus = "released";
+        } else if (diffMin >= 0) {
+          stu.seatStatus = "out_timed";
+          untilAuto = Math.max(0, Math.round(autoM - diffMin)) + "분";
+        }
+
+        if (diffMin >= 0) {
+          elapsedAfterOut = Math.round(diffMin) + "분";
+        }
+      } else if (stu.manualReleased || stu.autoReleased) {
+        stu.seatStatus = "released";
+      } else if (stu.inside && stu.checkInTime) {
+        stu.seatStatus = "using";
+      } else if (stu.seatStatus !== "released") {
+        stu.seatStatus = "empty";
+      }
+
+      // 남은 이용시간 + 10분 이하 경고
+      if (stu.inside && stu.reservationEndTime) {
+        const remainMin = Math.round((stu.reservationEndTime - simTime) / 60000);
+        remainingMinutesNumeric = remainMin;
+        if (remainMin >= 0) remaining = remainMin + "분";
+      }
+
+      const studentBadge = document.getElementById("studentStatusBadge-" + stu.id);
+      const helperBadge  = document.getElementById("helperStatusBadge-" + stu.id);
+
+      const statusText = {
+        empty:   "비어 있음",
+        using:   "이용 중",
+        out_timed:"퇴장 후 경과 중",
+        released:"퇴실 처리됨"
+      };
+      const statusClass = {
+        empty:   "badge",
+        using:   "badge status-using",
+        out_timed:"badge status-out",
+        released:"badge status-released"
+      };
+
+      if (studentBadge && helperBadge) {
+        studentBadge.className = statusClass[stu.seatStatus];
+        helperBadge.className  = statusClass[stu.seatStatus];
+        studentBadge.textContent = statusText[stu.seatStatus];
+        helperBadge.textContent  = statusText[stu.seatStatus];
+      }
+
+      const resTextEl = document.getElementById("reservationTimeText-" + stu.id);
+      if (resTextEl) {
+        if (stu.checkInTime && stu.reservationEndTime) {
+          resTextEl.textContent =
+            formatTime(stu.checkInTime) + " ~ " + formatTime(stu.reservationEndTime);
+        } else resTextEl.textContent = "-";
+      }
+
+      const remEl = document.getElementById("remainingTimeText-" + stu.id);
+      if (remEl) {
+        remEl.textContent = remaining;
+        if (remainingMinutesNumeric !== null && remainingMinutesNumeric > 0 && remainingMinutesNumeric <= 10) {
+          remEl.style.color = "#d93025";   // 10분 이하 빨강
+          remEl.style.fontWeight = "700";
+        } else {
+          remEl.style.color = "#000000";   // 기본 검정
+          remEl.style.fontWeight = "400";
+        }
+      }
+
+      const outEl  = document.getElementById("checkOutTimeText-" + stu.id);
+      const uaEl   = document.getElementById("untilAutoText-" + stu.id);
+      const eaoEl  = document.getElementById("elapsedAfterOutText-" + stu.id);
+      if (outEl)  outEl.textContent  = formatTime(stu.checkOutTime);
+      if (uaEl)   uaEl.textContent   = untilAuto;
+      if (eaoEl)  eaoEl.textContent  = elapsedAfterOut;
+
+      const timeCalcEl    = document.getElementById("timeCalcText-" + stu.id);
+      const mileageInfoEl = document.getElementById("mileageInfoText-" + stu.id);
+      if (timeCalcEl && mileageInfoEl) {
+        timeCalcEl.textContent =
+          "기본 " + BASE_DURATION_MIN + "분 + 등급 보너스 " + stu.extraMinutes + "분 = 총 " + stu.allowedMinutes + "분";
+        mileageInfoEl.textContent =
+          "마일리지: " + stu.mileagePoints + "점 (등급: " + stu.tierName + ")";
+      }
+
+      const outUsed = Math.max(0, Math.round(stu.totalOutMinutes));
+      const outRemain = Math.max(0, DAILY_OUT_LIMIT - outUsed);
+
+      const outStudentEl = document.getElementById("outTimeText-" + stu.id);
+      if (outStudentEl) {
+        outStudentEl.textContent = outUsed + "분 (남은 " + outRemain + "분)";
+      }
+      const outHelperEl = document.getElementById("outTimeHelperText-" + stu.id);
+      if (outHelperEl) {
+        outHelperEl.textContent = outUsed + "분 / 남은 " + outRemain + "분";
+      }
+
+      const autoCountEl = document.getElementById("autoCountText-" + stu.id);
+      const banInfoEl   = document.getElementById("banInfoText-" + stu.id);
+      if (autoCountEl && banInfoEl) {
+        autoCountEl.textContent = (stu.autoCheckoutCount || 0) + "회";
+        if (!stu.banUntil || simTime >= stu.banUntil) {
+          banInfoEl.textContent = "없음";
+        } else {
+          const diffDays = Math.ceil((stu.banUntil - simTime) / (24 * 60 * 60 * 1000));
+          banInfoEl.textContent = formatDate(stu.banUntil) + " 까지 (" + diffDays + "일 남음)";
+        }
+      }
+    });
+  }
+
+  function updateSimTimeText() {
+    const el = document.getElementById("simTimeText");
+    if (el) el.textContent = formatTime(simTime);
+  }
+
+  // 시간 조작 / 리셋
+  function addMinutes(m) {
+    simTime = new Date(simTime.getTime() + m * 60000);
+    updateSimTimeText();
+    recalcAllStates();
+  }
+
+  function resetSimulation() {
+    simTime = new Date(2025, 0, 1, 9, 0, 0);
+    updateSimTimeText();
+    initializeStudents();
+  }
+
+  // 입실 / 퇴실
+  function getStudentById(id) {
+    return students.find(s => s.id === id);
+  }
+
+  function gateIn(id) {
+    const stu = getStudentById(id);
+    if (!stu) return;
+
+    // 직전 퇴실 시간 기반으로 외출 누적 시간 갱신
+    if (stu.lastGateOutTime) {
+      const diffMin = (simTime - stu.lastGateOutTime) / 60000;
+      if (diffMin > 0) {
+        stu.totalOutMinutes = (stu.totalOutMinutes || 0) + diffMin;
+      }
+      stu.lastGateOutTime = null;
+    }
+
+    // 누적 외출이 한도 초과되면 자동퇴실 처리
+    if ((stu.totalOutMinutes || 0) >= DAILY_OUT_LIMIT) {
+      alert("오늘 외출 가능시간(90분)을 모두 사용하여 자동퇴실 처리됩니다.");
+      if (!stu.manualReleased && !stu.autoReleased) {
+        registerAutoCheckout(stu);
+      }
+      stu.autoReleased = true;
+      stu.inside = false;
+      recalcAllStates();
+      return;
+    }
+
+    if (isBanned(stu)) {
+      alert("현재 이용 제한 기간입니다. 도서관을 사용할 수 없습니다.");
+      return;
+    }
+
+    stu.inside = true;
+    if (!stu.checkInTime) {
+      stu.checkInTime = new Date(simTime.getTime());
+      stu.reservationEndTime = new Date(
+        stu.checkInTime.getTime() + stu.allowedMinutes * 60000
+      );
+    }
+    stu.checkOutTime = null;
+    stu.manualReleased = false;
+    stu.autoReleased = false;
+    recalcAllStates();
+  }
+
+  function gateOut(id) {
+    const stu = getStudentById(id);
+    if (!stu || !stu.inside) return;
+
+    // 최소 이용시간 체크
+    if (stu.checkInTime) {
+      const stayMin = (simTime - stu.checkInTime) / 60000;
+      if (stayMin < MIN_USE_MINUTES) {
+        alert("입실 후 10분 미만 이용했습니다. 짧은 이용으로 간주됩니다.");
+      }
+    }
+
+    stu.inside = false;
+    stu.checkOutTime = new Date(simTime.getTime());
+    stu.lastGateOutTime = new Date(simTime.getTime());
+    recalcAllStates();
+  }
+
+  // 마일리지 적용 (266번)
+  function applyMileage() {
+    const input = document.getElementById("mileageInput");
+    let val = parseInt(input.value, 10);
+    if (isNaN(val) || val < 0) val = 0;
+    const mainStu = students.find(s => s.isMain);
+    if (!mainStu) return;
+    mainStu.mileagePoints = val;
+    recalcMileageForStudent(mainStu);
+    if (mainStu.checkInTime) {
+      mainStu.reservationEndTime = new Date(
+        mainStu.checkInTime.getTime() + mainStu.allowedMinutes * 60000
+      );
+    }
+    alert(
+      "266번 학생의 마일리지: " + mainStu.mileagePoints + "점\n" +
+      "등급: " + mainStu.tierName + "\n" +
+      "총 이용시간: " + mainStu.allowedMinutes + "분"
+    );
+    recalcAllStates();
+  }
+
+  // 학생 추가
+  function addRandomStudentAndRender() {
+    createRandomStudent(false);
+    renderAll();
+    recalcAllStates();
+  }
+
+  // 좌석 선택 → 시뮬레이터 진입
+  function openReserveConfirm() {
+    if (confirm("266번 좌석을 예약하시겠습니까?")) {
+      startSimulationFromReservation();
+    }
+  }
+
+  function startSimulationFromReservation() {
+    document.getElementById("selectView").style.display = "none";
+    document.getElementById("simView").style.display = "block";
+    document.getElementById("topBar").style.display = "flex";
+    initializeStudents();
+    updateSimTimeText();
+  }
+
+  // 화면 모드 토글 (노트북 <-> 모바일)
+  function toggleLayoutMode() {
+    const layout = document.getElementById("mainLayout");
+    const btn = document.getElementById("layoutToggleBtn");
+    if (!layout || !btn) return;
+
+    isMobileLayout = !isMobileLayout;
+
+    if (isMobileLayout) {
+      layout.classList.add("mobile-layout");
+      btn.textContent = "모드: 모바일";
+    } else {
+      layout.classList.remove("mobile-layout");
+      btn.textContent = "모드: 노트북";
+    }
+  }
+
+  // 초기 시간 표시 + 처음에 튜토리얼 한 번 띄우기
+  updateSimTimeText();
+  showTutorial();
+</script>
+
+</body>
+</html>
